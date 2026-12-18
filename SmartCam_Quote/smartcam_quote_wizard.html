@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartCam CCTV Quote Wizard</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#141e33',
+              950: '#090e1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Subtle scrollbar for dark theme */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Smooth page fade transition */
+    .wizard-page {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Hide number spinners lightly */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.7;
+    }
+
+    /* Clean A4 print styling for Page 4 */
+    @page {
+      size: A4 portrait;
+      margin: 10mm 12mm;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #page-1, #page-2, #page-3 {
+        display: none !important;
+      }
+      #page-4 {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      #quote-document {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      .avoid-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Top Navigation & 4-Step Progress Stepper (Hidden in Print) -->
+  <header class="no-print sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-lg shadow-black/20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/40 shrink-0">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+              SmartCam <span class="text-emerald-400">Quote Wizard</span>
+            </h1>
+            <p class="text-[11px] text-slate-400">CCTV Site Requirements → Auto-BOM → INR Pricing → PDF Quote</p>
+          </div>
+        </div>
+
+        <!-- Live Quick Summary Badge -->
+        <div class="flex items-center gap-2">
+          <span id="header-cam-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+            4 Cameras • IP
+          </span>
+          <span id="header-total-badge" class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700">
+            ₹0
+          </span>
+        </div>
+      </div>
+
+      <!-- 4-Step Progress Stepper -->
+      <nav aria-label="Progress" class="mt-3 pt-2 border-t border-slate-800/80">
+        <ol class="grid grid-cols-4 gap-2 sm:gap-4" id="stepper-list">
+          <!-- Populated dynamically by JS -->
+        </ol>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast Notification (Never use alert()) -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 transform translate-y-16 opacity-0 pointer-events-none transition-all duration-300">
+    <div id="toast-box" class="bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium border border-emerald-400/30">
+      <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toast-msg">Updated!</span>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal for Recalculating Page 2 when Page 1 changes -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-white">Recalculate Quantifier?</h3>
+          <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+            You updated your Page 1 camera or system requirements. Would you like to recalculate Page 2's Bill of Materials to match, or keep your existing manual edits?
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row justify-end gap-2 mt-5">
+        <button id="modal-keep-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          Keep Existing BOM
+        </button>
+        <button id="modal-recalc-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
+          Recalculate BOM
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ========================================================= -->
+    <!-- PAGE 1: Client Details & Camera Requirements              -->
+    <!-- ========================================================= -->
+    <section id="page-1" class="wizard-page space-y-6">
+      <!-- Intro Banner -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-white">1. Client Details &amp; Camera Requirements</h2>
+          <p class="text-sm text-slate-400 mt-0.5">Enter site information, choose IP or HD Analog, and specify camera quantities by resolution.</p>
+        </div>
+        <span id="p1-cam-badge" class="self-start sm:self-auto px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          Total: 4 Cameras
+        </span>
+      </div>
+
+      <!-- Client Details Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/20">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-4 flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-emerald-500/15 flex items-center justify-center text-[11px]">A</span>
+          Client &amp; Site Information
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="client-name">Client / Business Name *</label>
+            <input id="client-name" type="text" value="Apex Retail Mart" placeholder="e.g. Sharma Residence"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="client-phone">Phone / WhatsApp</label>
+            <input id="client-phone" type="tel" value="+91 98450 12345" placeholder="+91 98XXX XXXXX"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="client-email">Email Address</label>
+            <input id="client-email" type="email" value="accounts@apexretail.in" placeholder="client@company.com"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="site-address">Site Address / Location</label>
+            <input id="site-address" type="text" value="No. 42, 100 Feet Road, Indiranagar, Bengaluru 560038" placeholder="Full site address"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="site-type">Site Type</label>
+            <select id="site-type"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+              <option value="Home">Home / Villa</option>
+              <option value="Retail Shop" selected>Retail Shop / Showroom</option>
+              <option value="Office">Office / Commercial</option>
+              <option value="Warehouse/Industrial">Warehouse / Industrial</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="quote-date">Quote Date</label>
+            <input id="quote-date" type="date"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="valid-until">Valid Until (Auto +30 Days)</label>
+            <input id="valid-until" type="date"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-emerald-300 font-medium focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5" for="quote-number">Quote Number</label>
+            <input id="quote-number" type="text"
+              class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-mono text-slate-200 focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- System Type Selector (Radio Cards) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/20">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-4 flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-emerald-500/15 flex items-center justify-center text-[11px]">B</span>
+          Select CCTV System Technology
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label id="sys-card-IP" class="relative flex items-start gap-4 p-4 rounded-xl border-2 border-emerald-500 bg-emerald-500/10 cursor-pointer transition">
+            <input type="radio" name="system-type" value="IP" checked class="mt-1 accent-emerald-500 w-4 h-4" />
+            <div class="flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-white">IP Camera System</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Recommended</span>
+              </div>
+              <p class="text-xs text-slate-300 mt-1">NVR + PoE Switch + Full-Copper Cat6 cabling. Sharp digital clarity, easy expansion, audio &amp; AI features.</p>
+            </div>
+          </label>
+          <label id="sys-card-Analog" class="relative flex items-start gap-4 p-4 rounded-xl border-2 border-slate-700 bg-slate-850 hover:border-slate-600 cursor-pointer transition">
+            <input type="radio" name="system-type" value="Analog" class="mt-1 accent-emerald-500 w-4 h-4" />
+            <div class="flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-white">HD Analog System</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-700 text-slate-300">Budget Friendly</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">DVR / XVR + 12V DC SMPS + 3+1 Coax cabling. Cost-effective option for straightforward sites.</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Camera Requirements Cards -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/20 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+            <span class="w-5 h-5 rounded-md bg-emerald-500/15 flex items-center justify-center text-[11px]">C</span>
+            Camera Requirements (by Placement &amp; Resolution)
+          </h3>
+          <span class="text-[11px] text-slate-400">Add one or more pixel groups if mixing resolutions.</span>
+        </div>
+
+        <!-- Indoor Dome Cameras -->
+        <div class="bg-slate-850/90 border border-slate-700/80 rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-sm font-bold text-white">Indoor Dome Cameras</h4>
+                <p class="text-[11px] text-slate-400">Ceiling / interior wall mount for lobbies, counters &amp; rooms</p>
+              </div>
+            </div>
+            <button type="button" onclick="addCameraRow('dome')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition cursor-pointer">
+              + Add Dome Variant
+            </button>
+          </div>
+          <div id="dome-rows" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Outdoor Bullet Cameras -->
+        <div class="bg-slate-850/90 border border-slate-700/80 rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-sm font-bold text-white">Outdoor Bullet Cameras <span class="text-[11px] font-normal text-slate-400">(IP66/IP67 Weatherproof)</span></h4>
+                <p class="text-[11px] text-slate-400">Gates, parking areas, perimeters &amp; exterior entrances</p>
+              </div>
+            </div>
+            <button type="button" onclick="addCameraRow('bullet')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer">
+              + Add Bullet Variant
+            </button>
+          </div>
+          <div id="bullet-rows" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Validation Error Banner -->
+        <div id="p1-error" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/40 px-4 py-3 text-xs font-medium text-rose-300 flex items-center gap-2">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="p1-error-msg">Please add at least 1 camera to continue.</span>
+        </div>
+      </div>
+
+      <!-- Page 1 Footer Navigation -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2">
+        <button id="p1-next-btn" type="button" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-900/40 transition flex items-center justify-center gap-2 cursor-pointer">
+          Next: Auto-Populate Quantifier →
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 2: Auto-Quantifier (Bill of Materials)               -->
+    <!-- ========================================================= -->
+    <section id="page-2" class="wizard-page hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-white">2. Auto-Quantifier (Bill of Materials)</h2>
+          <p class="text-sm text-slate-400 mt-0.5">Review, adjust quantities, switch specs, or add custom items required for the site.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-reset-bom" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+            ↺ Reset to Auto-Calculated
+          </button>
+          <button id="btn-add-custom" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">
+            + Add Custom Item
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamic Sizing Explanation Banner -->
+      <div class="bg-gradient-to-r from-emerald-500/10 via-sky-500/10 to-slate-900 border border-emerald-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">Auto-Sized Configuration</div>
+            <p id="bom-sizing-banner" class="text-sm font-medium text-white mt-0.5">
+              Sized for 4 IP Cameras → 4-Channel NVR, 4-Port PoE Switch, 1TB HDD
+            </p>
+          </div>
+        </div>
+        <span id="bom-retention-pill" class="self-start sm:self-auto px-3 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 whitespace-nowrap">
+          Est. ~10 Days Retention
+        </span>
+      </div>
+
+      <!-- BOM Table Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl shadow-black/20">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr class="bg-slate-850/90 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                <th class="py-3.5 px-4 w-16 text-center">Incl.</th>
+                <th class="py-3.5 px-3">Item / Description</th>
+                <th class="py-3.5 px-3 w-64">Variant / Spec</th>
+                <th class="py-3.5 px-3 w-36 text-center">Quantity</th>
+                <th class="py-3.5 px-3 w-20 text-center">Unit</th>
+                <th class="py-3.5 px-3 w-12"></th>
+              </tr>
+            </thead>
+            <tbody id="bom-tbody" class="divide-y divide-slate-800/80 text-sm">
+              <!-- Populated dynamically by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Page 2 Footer Navigation -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+        <button type="button" onclick="goToPage(1)" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition cursor-pointer">
+          ← Back to Requirements
+        </button>
+        <button type="button" onclick="goToPage(3)" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-900/40 transition cursor-pointer">
+          Next: Set Pricing &amp; Tax →
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 3: Pricing, Labor & GST                              -->
+    <!-- ========================================================= -->
+    <section id="page-3" class="wizard-page hidden space-y-6">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold text-white">3. Pricing, Labor &amp; GST</h2>
+        <p class="text-sm text-slate-400 mt-0.5">Fine-tune unit prices (₹), add installation &amp; AMC services, apply discounts, and configure GST.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left: Hardware & Services Pricing Tables -->
+        <div class="lg:col-span-8 space-y-5">
+
+          <!-- Hardware Pricing Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl shadow-black/20">
+            <div class="px-5 py-3.5 bg-slate-850/90 border-b border-slate-800 flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Included Hardware &amp; Materials</h3>
+              <span id="p3-hw-count" class="text-[11px] font-semibold text-slate-400">0 items</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[540px]">
+                <thead>
+                  <tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800/80">
+                    <th class="py-2.5 px-4">Item &amp; Spec</th>
+                    <th class="py-2.5 px-3 text-center w-20">Qty</th>
+                    <th class="py-2.5 px-3 text-right w-32">Unit Price (₹)</th>
+                    <th class="py-2.5 px-4 text-right w-28">Line Total</th>
+                  </tr>
+                </thead>
+                <tbody id="p3-hardware-tbody" class="divide-y divide-slate-800/70 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Installation, Labor & Services Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl shadow-black/20">
+            <div class="px-5 py-3.5 bg-slate-850/90 border-b border-slate-800 flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Installation, Labor &amp; Services</h3>
+              <span class="text-[11px] text-slate-400">Editable rates &amp; optional AMC</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[540px]">
+                <thead>
+                  <tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800/80">
+                    <th class="py-2.5 px-4 w-10 text-center">On</th>
+                    <th class="py-2.5 px-3">Service Description</th>
+                    <th class="py-2.5 px-3 text-center w-20">Qty</th>
+                    <th class="py-2.5 px-3 text-right w-32">Rate (₹)</th>
+                    <th class="py-2.5 px-4 text-right w-28">Line Total</th>
+                  </tr>
+                </thead>
+                <tbody id="p3-services-tbody" class="divide-y divide-slate-800/70 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Discount & Tax Controls -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl shadow-black/20">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <!-- Discount -->
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Discount</label>
+                <div class="flex items-center gap-2">
+                  <div class="inline-flex rounded-lg bg-slate-850 border border-slate-700 p-0.5 shrink-0">
+                    <button id="disc-mode-flat" type="button" class="px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer bg-emerald-600 text-white">₹</button>
+                    <button id="disc-mode-pct" type="button" class="px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-400 hover:text-white">%</button>
+                  </div>
+                  <input id="discount-value" type="number" min="0" value="0"
+                    class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+              </div>
+
+              <!-- GST Toggle -->
+              <div class="flex flex-col justify-center">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">GST Tax</label>
+                <label class="flex items-center justify-between gap-3 bg-slate-850 border border-slate-700 rounded-xl px-4 py-2.5 cursor-pointer">
+                  <div>
+                    <span class="text-sm font-semibold text-white">Apply 18% GST</span>
+                    <p class="text-[11px] text-slate-400">Split as CGST 9% + SGST 9%</p>
+                  </div>
+                  <input id="gst-enabled" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded cursor-pointer" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right: Sticky Live Financial Summary -->
+        <div class="lg:col-span-4">
+          <div class="sticky top-32 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl shadow-black/40 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 class="text-sm font-bold text-white">Cost Summary</h3>
+              <span class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">INR (₹)</span>
+            </div>
+
+            <div class="space-y-2.5 text-sm">
+              <div class="flex items-center justify-between text-slate-300">
+                <span>Hardware Subtotal</span>
+                <span id="sum-hw" class="font-semibold text-white">₹0</span>
+              </div>
+              <div class="flex items-center justify-between text-slate-300">
+                <span>Labor &amp; Services Subtotal</span>
+                <span id="sum-svc" class="font-semibold text-white">₹0</span>
+              </div>
+              <div id="sum-disc-row" class="flex items-center justify-between text-amber-300 hidden">
+                <span>Discount</span>
+                <span id="sum-disc" class="font-semibold">-₹0</span>
+              </div>
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-slate-200 font-medium">
+                <span>Taxable Value</span>
+                <span id="sum-taxable" class="font-bold text-white">₹0</span>
+              </div>
+              <div id="sum-gst-wrap" class="space-y-1.5 text-xs text-slate-400 pl-2 border-l-2 border-slate-700">
+                <div class="flex items-center justify-between">
+                  <span>CGST @ 9%</span>
+                  <span id="sum-cgst" class="text-slate-200 font-medium">₹0</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span>SGST @ 9%</span>
+                  <span id="sum-sgst" class="text-slate-200 font-medium">₹0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Grand Total</div>
+                <div id="sum-gst-note" class="text-[11px] text-emerald-200/70">Incl. 18% GST</div>
+              </div>
+              <div id="sum-grand" class="text-2xl font-extrabold text-emerald-400 tracking-tight">₹0</div>
+            </div>
+
+            <div class="flex flex-col gap-2 pt-2">
+              <button type="button" onclick="goToPage(4)" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-900/40 transition cursor-pointer">
+                Next: View &amp; Share Quote →
+              </button>
+              <button type="button" onclick="goToPage(2)" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition cursor-pointer">
+                ← Back to Quantifier
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 4: Summarized Quote & PDF Export (White Document)    -->
+    <!-- ========================================================= -->
+    <section id="page-4" class="wizard-page hidden space-y-5">
+      <!-- Action Toolbar (Hidden when printing) -->
+      <div class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <button type="button" onclick="goToPage(3)" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs sm:text-sm border border-slate-700 transition cursor-pointer">
+          ← Edit Pricing
+        </button>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-copy-summary" type="button" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs sm:text-sm border border-slate-600 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copy WhatsApp / Email Summary
+          </button>
+          <button id="btn-print-pdf" type="button" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-900/40 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Download / Share as PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Crisp White Print-Ready Quotation Card -->
+      <article id="quote-document" class="bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-6 sm:p-10 max-w-4xl mx-auto">
+
+        <!-- Document Header -->
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b-2 border-slate-900">
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-xl font-extrabold tracking-tight text-slate-900">SmartCam Security Solutions</h2>
+              <p class="text-xs text-slate-600 mt-0.5">CCTV Surveillance • IP &amp; HD Analog Systems • Installation &amp; AMC</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Bengaluru, Karnataka • sales@smartcamsecurity.in</p>
+            </div>
+          </div>
+          <div class="sm:text-right">
+            <span class="inline-block text-[11px] font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded">
+              Quotation
+            </span>
+            <div class="mt-1.5 text-sm font-bold font-mono text-slate-900" id="doc-quote-no">SC-2026-1001</div>
+            <div class="text-xs text-slate-600 mt-0.5">Date: <span id="doc-date" class="font-medium text-slate-900">—</span></div>
+            <div class="text-xs text-slate-600">Valid Until: <span id="doc-valid" class="font-medium text-slate-900">—</span></div>
+          </div>
+        </div>
+
+        <!-- Prepared For & System Overview Pills -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 py-6 border-b border-slate-200">
+          <div class="md:col-span-7">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Prepared For</div>
+            <div id="doc-client-name" class="text-base font-bold text-slate-900">—</div>
+            <div id="doc-client-address" class="text-xs text-slate-600 mt-0.5">—</div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mt-1.5">
+              <span id="doc-client-phone">Phone: —</span>
+              <span id="doc-client-email">Email: —</span>
+            </div>
+          </div>
+          <div class="md:col-span-5 flex flex-col justify-between bg-slate-50 rounded-xl p-4 border border-slate-200">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">System Overview</div>
+            <div id="doc-overview-pills" class="flex flex-wrap gap-1.5 text-[11px] font-semibold"></div>
+          </div>
+        </div>
+
+        <!-- Itemized Hardware & Services Table -->
+        <div class="py-6">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-700 border-y border-slate-300">
+                <th class="py-2.5 px-3 w-12 text-center">Sl</th>
+                <th class="py-2.5 px-3">Item &amp; Specification</th>
+                <th class="py-2.5 px-3 text-center w-20">Qty</th>
+                <th class="py-2.5 px-3 text-right w-28">Unit Rate (₹)</th>
+                <th class="py-2.5 px-3 text-right w-28">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="doc-items-tbody" class="divide-y divide-slate-200 text-xs"></tbody>
+          </table>
+        </div>
+
+        <!-- Totals Box -->
+        <div class="avoid-break flex justify-end pb-6 border-b border-slate-200">
+          <div class="w-full sm:w-80 space-y-2 text-xs">
+            <div class="flex justify-between text-slate-600">
+              <span>Hardware Subtotal</span>
+              <span id="doc-sum-hw" class="font-semibold text-slate-900">₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>Services &amp; Labor Subtotal</span>
+              <span id="doc-sum-svc" class="font-semibold text-slate-900">₹0</span>
+            </div>
+            <div id="doc-disc-row" class="flex justify-between text-emerald-700 hidden">
+              <span>Discount</span>
+              <span id="doc-sum-disc" class="font-semibold">-₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-700 pt-1.5 border-t border-slate-200 font-medium">
+              <span>Taxable Amount</span>
+              <span id="doc-sum-taxable" class="font-bold text-slate-900">₹0</span>
+            </div>
+            <div id="doc-gst-rows" class="space-y-1 text-slate-600">
+              <div class="flex justify-between">
+                <span>CGST (9%)</span>
+                <span id="doc-sum-cgst" class="font-medium text-slate-900">₹0</span>
+              </div>
+              <div class="flex justify-between">
+                <span>SGST (9%)</span>
+                <span id="doc-sum-sgst" class="font-medium text-slate-900">₹0</span>
+              </div>
+            </div>
+            <div class="flex justify-between items-center bg-slate-900 text-white rounded-xl px-4 py-3 mt-2">
+              <span class="text-xs font-bold uppercase tracking-wider">Grand Total</span>
+              <span id="doc-sum-grand" class="text-lg font-extrabold text-emerald-400">₹0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terms & Conditions -->
+        <div class="avoid-break py-6 border-b border-slate-200">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900 mb-3">Terms &amp; Conditions</h3>
+          <ol class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[11px] text-slate-600 leading-relaxed list-decimal list-inside">
+            <li><strong class="text-slate-800">Quote Validity:</strong> This quotation is valid for 30 days from the date of issue.</li>
+            <li><strong class="text-slate-800">Payment Terms:</strong> 60% advance with order confirmation, 40% upon completion &amp; handover.</li>
+            <li><strong class="text-slate-800">Warranty:</strong> 2 years manufacturer warranty on cameras &amp; NVR/DVR; 1 year on HDD/UPS/SMPS; 6 months workmanship warranty on cabling &amp; installation.</li>
+            <li><strong class="text-slate-800">Exclusions:</strong> Civil/drilling beyond standard mounting, scaffolding/boom lift for heights above 12 ft, broadband/internet charges, and electrical AC power socket near recorder.</li>
+            <li><strong class="text-slate-800">Installation Timeline:</strong> 2–4 working days from receipt of advance confirmation &amp; site readiness.</li>
+            <li><strong class="text-slate-800">Jurisdiction &amp; Taxes:</strong> GST @ 18% as applicable. All disputes subject to local jurisdiction only.</li>
+          </ol>
+        </div>
+
+        <!-- Signatures / Acceptance -->
+        <div class="avoid-break pt-8 grid grid-cols-2 gap-8 text-xs">
+          <div>
+            <p class="font-bold text-slate-900">Client Acceptance</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Authorized Signatory &amp; Stamp</p>
+            <div class="mt-10 border-t border-slate-400 pt-1.5 text-[11px] text-slate-600 flex justify-between">
+              <span id="doc-sig-client">Client Name</span>
+              <span>Date: ________</span>
+            </div>
+          </div>
+          <div>
+            <p class="font-bold text-slate-900">For SmartCam Security Solutions</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Authorized Representative</p>
+            <div class="mt-10 border-t border-slate-400 pt-1.5 text-[11px] text-slate-600 flex justify-between">
+              <span>Sales / Projects Team</span>
+              <span id="doc-sig-date">—</span>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+  </main>
+
+  <script>
+    /* ================================================================
+     * SmartCam CCTV Quote Wizard — Application State & Logic
+     * ================================================================ */
+
+    const STEPS = [
+      { id: 1, title: 'Client & Cameras' },
+      { id: 2, title: 'Auto-Quantifier' },
+      { id: 3, title: 'Pricing & GST' },
+      { id: 4, title: 'Quote & PDF' }
+    ];
+
+    let currentPage = 1;
+    let highestCompleted = 1;
+    let bomPopulated = false;
+    let lastPage1Signature = '';
+    let discountMode = 'flat'; // 'flat' | 'pct'
+
+    // Camera requirement rows on Page 1
+    let domeRows = [
+      { id: uid(), res: '4MP', qty: 2, nv: 'IR', audio: true }
+    ];
+    let bulletRows = [
+      { id: uid(), res: '4MP', qty: 2, nv: 'Color', audio: false }
+    ];
+
+    // Auto-populated & editable Bill of Materials on Page 2
+    let bomItems = [];
+
+    // Installation, Labor & AMC Services on Page 3
+    let serviceItems = [
+      { id: 'svc_install', name: 'Camera Installation & Aiming', unit: 'cam', qty: 4, rate: 450, included: true, autoKey: 'cameras' },
+      { id: 'svc_cabling', name: 'Cabling & Conduit Labor', unit: 'm', qty: 80, rate: 18, included: true, autoKey: 'cable' },
+      { id: 'svc_config', name: 'NVR/DVR Configuration, Mobile App Setup & Testing', unit: 'job', qty: 1, rate: 1500, included: true, autoKey: 'none' },
+      { id: 'svc_amc', name: 'Optional 1-Year AMC (Non-Comprehensive)', unit: 'yr', qty: 1, rate: 3000, included: false, amcType: 'Non-Comprehensive', autoKey: 'amc' }
+    ];
+
+    // Variant option definitions & realistic Indian market default unit rates (₹)
+    const VARIANT_OPTIONS = {
+      nvr: ['4CH NVR (Standard)', '8CH NVR (Standard)', '16CH NVR (Standard)', '32CH NVR (Standard)', '4CH NVR (Built-in PoE)', '8CH NVR (Built-in PoE)', '16CH NVR (Built-in PoE)'],
+      dvr: ['4CH DVR / XVR', '8CH DVR / XVR', '16CH DVR / XVR', '32CH DVR / XVR'],
+      hdd: ['1TB WD Purple / SkyHawk', '2TB WD Purple / SkyHawk', '4TB WD Purple / SkyHawk', '6TB WD Purple / SkyHawk', '8TB WD Purple / SkyHawk'],
+      poe: ['4-Port PoE Switch (+2 Uplink)', '8-Port PoE Switch (+2 Uplink)', '16-Port PoE Switch (+2 Uplink)'],
+      smps: ['4-CH 12V DC Metal SMPS', '8-CH 12V DC Metal SMPS', '16-CH 12V DC Metal SMPS'],
+      cableIP: ['Cat6 Indoor UTP (Full Copper)', 'Cat6 Outdoor Double-Jacket'],
+      cableAnalog: ['3+1 Coax RG59 Indoor', '3+1 Coax RG59 Outdoor'],
+      connIP: ['RJ45 Connectors & Boots'],
+      connAnalog: ['BNC + DC Power Jacks (Pair)'],
+      backBox: ['4x4 Waterproof PVC Box', '5x5 Waterproof PVC Box'],
+      conduit: ['PVC Conduit Pipe', 'Casing-Capping', 'Flexible Pipe'],
+      rack: ['2U Wall-Mount Lockable Rack', '4U Wall-Mount Lockable Rack', '6U Wall-Mount Lockable Rack', '9U Wall-Mount Lockable Rack'],
+      ups: ['600VA Line-Interactive UPS', '1000VA Line-Interactive UPS'],
+      monitor: ['19" LED Monitor + Bracket', '22" LED Monitor + Bracket', '24" LED Monitor + Bracket', '32" LED Monitor + Bracket']
+    };
+
+    const VARIANT_PRICES = {
+      '4CH NVR (Standard)': 4800, '8CH NVR (Standard)': 6500, '16CH NVR (Standard)': 11500, '32CH NVR (Standard)': 19500,
+      '4CH NVR (Built-in PoE)': 7200, '8CH NVR (Built-in PoE)': 10800, '16CH NVR (Built-in PoE)': 18500,
+      '4CH DVR / XVR': 3200, '8CH DVR / XVR': 4600, '16CH DVR / XVR': 8400, '32CH DVR / XVR': 14200,
+      '1TB WD Purple / SkyHawk': 4200, '2TB WD Purple / SkyHawk': 5600, '4TB WD Purple / SkyHawk': 9200, '6TB WD Purple / SkyHawk': 13800, '8TB WD Purple / SkyHawk': 17900,
+      '4-Port PoE Switch (+2 Uplink)': 2900, '8-Port PoE Switch (+2 Uplink)': 4800, '16-Port PoE Switch (+2 Uplink)': 9900,
+      '4-CH 12V DC Metal SMPS': 950, '8-CH 12V DC Metal SMPS': 1450, '16-CH 12V DC Metal SMPS': 2450,
+      'Cat6 Indoor UTP (Full Copper)': 26, 'Cat6 Outdoor Double-Jacket': 36,
+      '3+1 Coax RG59 Indoor': 22, '3+1 Coax RG59 Outdoor': 29,
+      'RJ45 Connectors & Boots': 35, 'BNC + DC Power Jacks (Pair)': 55,
+      '4x4 Waterproof PVC Box': 110, '5x5 Waterproof PVC Box': 150,
+      'PVC Conduit Pipe': 32, 'Casing-Capping': 28, 'Flexible Pipe': 24,
+      '2U Wall-Mount Lockable Rack': 1250, '4U Wall-Mount Lockable Rack': 1850, '6U Wall-Mount Lockable Rack': 2750, '9U Wall-Mount Lockable Rack': 3950,
+      '600VA Line-Interactive UPS': 2450, '1000VA Line-Interactive UPS': 4950,
+      '19" LED Monitor + Bracket': 5400, '22" LED Monitor + Bracket': 6900, '24" LED Monitor + Bracket': 8200, '32" LED Monitor + Bracket': 14900
+    };
+
+    function uid() {
+      return 'id_' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function formatINR(num) {
+      return '₹' + Math.round(num || 0).toLocaleString('en-IN');
+    }
+
+    function formatDateNice(dateStr) {
+      if (!dateStr) return '—';
+      const d = new Date(dateStr + 'T00:00:00');
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function getSystemType() {
+      const el = document.querySelector('input[name="system-type"]:checked');
+      return el ? el.value : 'IP';
+    }
+
+    function getTotalCamerasFromP1() {
+      const d = domeRows.reduce((s, r) => s + (parseInt(r.qty, 10) || 0), 0);
+      const b = bulletRows.reduce((s, r) => s + (parseInt(r.qty, 10) || 0), 0);
+      return d + b;
+    }
+
+    function getPage1Signature() {
+      return JSON.stringify({
+        sys: getSystemType(),
+        dome: domeRows.map(r => ({ res: r.res, qty: r.qty, nv: r.nv, audio: r.audio })),
+        bullet: bulletRows.map(r => ({ res: r.res, qty: r.qty, nv: r.nv, audio: r.audio }))
+      });
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-msg').textContent = msg;
+      box.className = isError
+        ? 'bg-rose-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium border border-rose-400/30'
+        : 'bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium border border-emerald-400/30';
+      toast.classList.remove('translate-y-16', 'opacity-0', 'pointer-events-none');
+      setTimeout(() => {
+        toast.classList.add('translate-y-16', 'opacity-0', 'pointer-events-none');
+      }, 2800);
+    }
+
+    /* ---------------- Date & Quote Number Init ---------------- */
+    function initDatesAndQuoteNo() {
+      const today = new Date();
+      const valid = new Date(today);
+      valid.setDate(valid.getDate() + 30);
+
+      const toISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      document.getElementById('quote-date').value = toISO(today);
+      document.getElementById('valid-until').value = toISO(valid);
+
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('quote-number').value = `SC-${today.getFullYear()}-${rand}`;
+    }
+
+    document.getElementById('quote-date').addEventListener('change', (e) => {
+      const d = new Date(e.target.value + 'T00:00:00');
+      if (!isNaN(d.getTime())) {
+        d.setDate(d.getDate() + 30);
+        document.getElementById('valid-until').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+    });
+
+    /* ---------------- Stepper Navigation ---------------- */
+    function renderStepper() {
+      const ol = document.getElementById('stepper-list');
+      ol.innerHTML = '';
+      STEPS.forEach(step => {
+        const isCurrent = step.id === currentPage;
+        const isDone = step.id < currentPage || (step.id <= highestCompleted && step.id !== currentPage);
+        const canClick = step.id <= highestCompleted;
+
+        const li = document.createElement('li');
+        li.innerHTML = `
+          <button type="button" data-step="${step.id}" ${canClick ? '' : 'disabled'}
+            class="w-full flex items-center gap-2 sm:gap-2.5 p-2 rounded-xl border text-left transition ${
+              isCurrent
+                ? 'bg-emerald-500/15 border-emerald-500/60 text-white'
+                : isDone
+                  ? 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-emerald-500/40 cursor-pointer'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
+            }">
+            <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+              isCurrent
+                ? 'bg-emerald-500 text-slate-950'
+                : isDone
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : 'bg-slate-800 text-slate-500'
+            }">${isDone && !isCurrent ? '✓' : step.id}</span>
+            <span class="text-[11px] sm:text-xs font-semibold truncate">${step.title}</span>
+          </button>
+        `;
+        if (canClick) {
+          li.querySelector('button').addEventListener('click', () => goToPage(step.id));
+        }
+        ol.appendChild(li);
+      });
+    }
+
+    function goToPage(page) {
+      if (page < 1 || page > 4) return;
+      if (page > currentPage && currentPage === 1) {
+        if (!validatePage1()) return;
+      }
+      if (page === 2 && !bomPopulated) {
+        autoPopulateBOM();
+      }
+      if (page === 3) {
+        syncServiceQuantities();
+        renderPage3();
+      }
+      if (page === 4) {
+        renderPage4();
+      }
+      currentPage = page;
+      if (page > highestCompleted) highestCompleted = page;
+
+      [1, 2, 3, 4].forEach(n => {
+        document.getElementById(`page-${n}`).classList.toggle('hidden', n !== page);
+      });
+      renderStepper();
+      updateHeaderBadges();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateHeaderBadges() {
+      const totalCams = getTotalCamerasFromP1();
+      const sys = getSystemType();
+      document.getElementById('header-cam-badge').textContent = `${totalCams} Camera${totalCams === 1 ? '' : 's'} • ${sys}`;
+      document.getElementById('p1-cam-badge').textContent = `Total: ${totalCams} Camera${totalCams === 1 ? '' : 's'}`;
+      if (bomPopulated) {
+        const totals = computeTotals();
+        document.getElementById('header-total-badge').textContent = formatINR(totals.grand);
+      }
+    }
+
+    /* ---------------- Page 1: Camera Rows ---------------- */
+    function getCameraUnitPrice(sys, type, res, nv, audio) {
+      const ipPrices = {
+        dome: { '2MP': 1950, '4MP': 2650, '5MP': 3200, '8MP': 4900 },
+        bullet: { '2MP': 2150, '4MP': 2850, '5MP': 3450, '8MP': 5200 }
+      };
+      const analogPrices = {
+        dome: { '2MP': 1150, '4MP': 1650, '5MP': 2050, '8MP': 3600 },
+        bullet: { '2MP': 1250, '4MP': 1850, '5MP': 2350, '8MP': 3900 }
+      };
+      const base = (sys === 'IP' ? ipPrices : analogPrices)[type][res] || 2000;
+      return base + (nv === 'Color' ? 350 : 0) + (audio ? 250 : 0);
+    }
+
+    function addCameraRow(type) {
+      const row = { id: uid(), res: '4MP', qty: 1, nv: type === 'bullet' ? 'Color' : 'IR', audio: false };
+      if (type === 'dome') domeRows.push(row);
+      else bulletRows.push(row);
+      renderCameraRows();
+    }
+
+    function removeCameraRow(type, id) {
+      if (type === 'dome') domeRows = domeRows.filter(r => r.id !== id);
+      else bulletRows = bulletRows.filter(r => r.id !== id);
+      renderCameraRows();
+    }
+
+    function renderCameraRows() {
+      ['dome', 'bullet'].forEach(type => {
+        const container = document.getElementById(`${type}-rows`);
+        const rows = type === 'dome' ? domeRows : bulletRows;
+        container.innerHTML = '';
+
+        if (rows.length === 0) {
+          container.innerHTML = `<p class="text-xs text-slate-500 italic py-2">No ${type} cameras added. Click "+ Add ${type === 'dome' ? 'Dome' : 'Bullet'} Variant" above to add.</p>`;
+          return;
+        }
+
+        rows.forEach(row => {
+          const div = document.createElement('div');
+          div.className = 'flex flex-wrap items-center gap-3 bg-slate-900 border border-slate-700/80 rounded-xl p-3';
+          div.innerHTML = `
+            <div class="w-24">
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Resolution</label>
+              <select class="cam-res w-full bg-slate-850 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                ${['2MP', '4MP', '5MP', '8MP'].map(mp => `<option value="${mp}" ${row.res === mp ? 'selected' : ''}>${mp}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Quantity</label>
+              <div class="inline-flex items-center bg-slate-850 border border-slate-700 rounded-lg overflow-hidden">
+                <button type="button" class="qty-dec px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer">−</button>
+                <input type="number" min="0" max="64" value="${row.qty}" class="qty-inp w-12 bg-transparent text-center text-xs font-bold text-white focus:outline-none" />
+                <button type="button" class="qty-inc px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer">+</button>
+              </div>
+            </div>
+            <div class="w-32">
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Night Vision</label>
+              <select class="cam-nv w-full bg-slate-850 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <option value="IR" ${row.nv === 'IR' ? 'selected' : ''}>IR (B&amp;W)</option>
+                <option value="Color" ${row.nv === 'Color' ? 'selected' : ''}>Full-Color</option>
+              </select>
+            </div>
+            <label class="flex items-center gap-2 pt-4 cursor-pointer">
+              <input type="checkbox" ${row.audio ? 'checked' : ''} class="cam-audio w-4 h-4 accent-emerald-500 rounded" />
+              <span class="text-xs text-slate-300 font-medium">Built-in Mic</span>
+            </label>
+            <button type="button" title="Remove row" class="cam-del ml-auto mt-3 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          `;
+
+          div.querySelector('.cam-res').addEventListener('change', e => { row.res = e.target.value; });
+          div.querySelector('.cam-nv').addEventListener('change', e => { row.nv = e.target.value; });
+          div.querySelector('.cam-audio').addEventListener('change', e => { row.audio = e.target.checked; });
+          div.querySelector('.qty-dec').addEventListener('click', () => { row.qty = Math.max(0, (parseInt(row.qty, 10) || 0) - 1); renderCameraRows(); });
+          div.querySelector('.qty-inc').addEventListener('click', () => { row.qty = Math.min(64, (parseInt(row.qty, 10) || 0) + 1); renderCameraRows(); });
+          div.querySelector('.qty-inp').addEventListener('input', e => { row.qty = Math.max(0, parseInt(e.target.value, 10) || 0); updateHeaderBadges(); });
+          div.querySelector('.cam-del').addEventListener('click', () => removeCameraRow(type, row.id));
+
+          container.appendChild(div);
+        });
+      });
+
+      updateHeaderBadges();
+    }
+
+    function syncSystemTypeCards() {
+      const sys = getSystemType();
+      const ipCard = document.getElementById('sys-card-IP');
+      const anCard = document.getElementById('sys-card-Analog');
+      if (sys === 'IP') {
+        ipCard.className = 'relative flex items-start gap-4 p-4 rounded-xl border-2 border-emerald-500 bg-emerald-500/10 cursor-pointer transition';
+        anCard.className = 'relative flex items-start gap-4 p-4 rounded-xl border-2 border-slate-700 bg-slate-850 hover:border-slate-600 cursor-pointer transition';
+      } else {
+        anCard.className = 'relative flex items-start gap-4 p-4 rounded-xl border-2 border-emerald-500 bg-emerald-500/10 cursor-pointer transition';
+        ipCard.className = 'relative flex items-start gap-4 p-4 rounded-xl border-2 border-slate-700 bg-slate-850 hover:border-slate-600 cursor-pointer transition';
+      }
+      updateHeaderBadges();
+    }
+
+    document.querySelectorAll('input[name="system-type"]').forEach(r => r.addEventListener('change', syncSystemTypeCards));
+
+    function validatePage1() {
+      const err = document.getElementById('p1-error');
+      const msg = document.getElementById('p1-error-msg');
+      const totalCams = getTotalCamerasFromP1();
+      if (totalCams < 1) {
+        msg.textContent = 'Please add at least 1 Indoor Dome or Outdoor Bullet camera to proceed.';
+        err.classList.remove('hidden');
+        return false;
+      }
+      err.classList.add('hidden');
+      return true;
+    }
+
+    /* ---------------- Page 2: Auto-Populate Quantifier ---------------- */
+    function sizeChannels(totalCams) {
+      if (totalCams <= 4) return 4;
+      if (totalCams <= 8) return 8;
+      if (totalCams <= 16) return 16;
+      return 32;
+    }
+
+    function sizeHDD(totalCams) {
+      if (totalCams <= 4) return '1TB WD Purple / SkyHawk';
+      if (totalCams <= 8) return '2TB WD Purple / SkyHawk';
+      if (totalCams <= 16) return '4TB WD Purple / SkyHawk';
+      return '8TB WD Purple / SkyHawk';
+    }
+
+    function estimateRetentionDays(totalCams, hddVariant) {
+      const match = (hddVariant || '').match(/(\d+)\s*TB/i);
+      const tb = match ? parseInt(match[1], 10) : 1;
+      if (totalCams <= 0 || tb <= 0) return 0;
+      return Math.max(1, Math.round((tb * 930) / (totalCams * 45)));
+    }
+
+    function autoPopulateBOM() {
+      const sys = getSystemType();
+      const isIP = sys === 'IP';
+      const totalCams = getTotalCamerasFromP1();
+      const ch = sizeChannels(totalCams);
+      const hddVariant = sizeHDD(totalCams);
+      const cableMeters = totalCams * 20;
+
+      const list = [];
+
+      // Group Dome Cameras by variant
+      const domeGroups = {};
+      domeRows.forEach(r => {
+        if ((parseInt(r.qty, 10) || 0) <= 0) return;
+        const spec = `${r.res} ${r.nv === 'Color' ? 'Full-Color' : 'IR'}${r.audio ? ' + Mic' : ''}`;
+        const key = spec;
+        if (!domeGroups[key]) domeGroups[key] = { spec, qty: 0, rate: getCameraUnitPrice(sys, 'dome', r.res, r.nv, r.audio) };
+        domeGroups[key].qty += parseInt(r.qty, 10);
+      });
+      Object.values(domeGroups).forEach(g => {
+        list.push({
+          id: uid(), category: 'camera', name: `Indoor Dome Camera (${sys})`,
+          variant: g.spec, options: [g.spec], qty: g.qty, unit: 'nos', rate: g.rate, included: true, removable: false
+        });
+      });
+
+      // Group Bullet Cameras by variant
+      const bulletGroups = {};
+      bulletRows.forEach(r => {
+        if ((parseInt(r.qty, 10) || 0) <= 0) return;
+        const spec = `${r.res} ${r.nv === 'Color' ? 'Full-Color' : 'IR'}${r.audio ? ' + Mic' : ''}`;
+        const key = spec;
+        if (!bulletGroups[key]) bulletGroups[key] = { spec, qty: 0, rate: getCameraUnitPrice(sys, 'bullet', r.res, r.nv, r.audio) };
+        bulletGroups[key].qty += parseInt(r.qty, 10);
+      });
+      Object.values(bulletGroups).forEach(g => {
+        list.push({
+          id: uid(), category: 'camera', name: `Outdoor Bullet Camera (${sys})`,
+          variant: g.spec, options: [g.spec], qty: g.qty, unit: 'nos', rate: g.rate, included: true, removable: false
+        });
+      });
+
+      // Recorder
+      const recVariant = isIP ? `${ch}CH NVR (Standard)` : `${ch}CH DVR / XVR`;
+      list.push({
+        id: 'bom_recorder', category: 'recorder',
+        name: isIP ? 'Network Video Recorder (NVR)' : 'Digital Video Recorder (DVR/XVR)',
+        variant: recVariant, options: isIP ? VARIANT_OPTIONS.nvr : VARIANT_OPTIONS.dvr,
+        qty: 1, unit: 'nos', rate: VARIANT_PRICES[recVariant], included: true, removable: false
+      });
+
+      // HDD
+      list.push({
+        id: 'bom_hdd', category: 'hdd', name: 'Surveillance Hard Drive',
+        variant: hddVariant, options: VARIANT_OPTIONS.hdd,
+        qty: 1, unit: 'nos', rate: VARIANT_PRICES[hddVariant], included: true, removable: false
+      });
+
+      // Power / Network
+      if (isIP) {
+        const poePorts = ch <= 4 ? 4 : ch <= 8 ? 8 : 16;
+        const poeVar = `${poePorts}-Port PoE Switch (+2 Uplink)`;
+        const poeQty = ch > 16 ? Math.ceil(totalCams / 16) : 1;
+        list.push({
+          id: 'bom_power', category: 'power', name: 'PoE Network Switch',
+          variant: poeVar, options: VARIANT_OPTIONS.poe,
+          qty: poeQty, unit: 'nos', rate: VARIANT_PRICES[poeVar], included: true, removable: false
+        });
+      } else {
+        const smpsCh = ch <= 4 ? 4 : ch <= 8 ? 8 : 16;
+        const smpsVar = `${smpsCh}-CH 12V DC Metal SMPS`;
+        const smpsQty = ch > 16 ? Math.ceil(totalCams / 16) : 1;
+        list.push({
+          id: 'bom_power', category: 'power', name: '12V DC Power Supply (SMPS)',
+          variant: smpsVar, options: VARIANT_OPTIONS.smps,
+          qty: smpsQty, unit: 'nos', rate: VARIANT_PRICES[smpsVar], included: true, removable: false
+        });
+      }
+
+      // Cabling
+      const cableVar = isIP ? 'Cat6 Indoor UTP (Full Copper)' : '3+1 Coax RG59 Indoor';
+      list.push({
+        id: 'bom_cable', category: 'cable',
+        name: isIP ? 'Full-Copper Cat6 Cable' : '3+1 Coaxial Cable',
+        variant: cableVar, options: isIP ? VARIANT_OPTIONS.cableIP : VARIANT_OPTIONS.cableAnalog,
+        qty: cableMeters, unit: 'm', rate: VARIANT_PRICES[cableVar], included: true, removable: false
+      });
+
+      // Connectors
+      const connVar = isIP ? 'RJ45 Connectors & Boots' : 'BNC + DC Power Jacks (Pair)';
+      const connQty = isIP ? (totalCams * 2 + 4) : (totalCams + 2);
+      list.push({
+        id: 'bom_conn', category: 'accessory',
+        name: isIP ? 'RJ45 Connectors & Boots' : 'BNC + DC Connectors',
+        variant: connVar, options: isIP ? VARIANT_OPTIONS.connIP : VARIANT_OPTIONS.connAnalog,
+        qty: connQty, unit: isIP ? 'nos' : 'pair', rate: VARIANT_PRICES[connVar], included: true, removable: false
+      });
+
+      // Mounting Back Boxes
+      list.push({
+        id: 'bom_boxes', category: 'accessory', name: 'Mounting Back Boxes',
+        variant: '4x4 Waterproof PVC Box', options: VARIANT_OPTIONS.backBox,
+        qty: totalCams, unit: 'nos', rate: VARIANT_PRICES['4x4 Waterproof PVC Box'], included: true, removable: false
+      });
+
+      // Conduit / Casing-Capping
+      list.push({
+        id: 'bom_conduit', category: 'accessory', name: 'Conduit / Casing-Capping',
+        variant: 'PVC Conduit Pipe', options: VARIANT_OPTIONS.conduit,
+        qty: cableMeters, unit: 'm', rate: VARIANT_PRICES['PVC Conduit Pipe'], included: true, removable: false
+      });
+
+      // Network Rack
+      const rackVar = totalCams <= 4 ? '2U Wall-Mount Lockable Rack' : totalCams <= 8 ? '4U Wall-Mount Lockable Rack' : '6U Wall-Mount Lockable Rack';
+      list.push({
+        id: 'bom_rack', category: 'accessory', name: 'Network Rack (Lockable)',
+        variant: rackVar, options: VARIANT_OPTIONS.rack,
+        qty: 1, unit: 'nos', rate: VARIANT_PRICES[rackVar], included: true, removable: false
+      });
+
+      // UPS Power Backup
+      list.push({
+        id: 'bom_ups', category: 'accessory', name: 'UPS Power Backup',
+        variant: '600VA Line-Interactive UPS', options: VARIANT_OPTIONS.ups,
+        qty: 1, unit: 'nos', rate: VARIANT_PRICES['600VA Line-Interactive UPS'], included: true, removable: false
+      });
+
+      // LED Monitor (Optional, default 0)
+      list.push({
+        id: 'bom_monitor', category: 'accessory', name: 'LED Monitor (Optional)',
+        variant: '22" LED Monitor + Bracket', options: VARIANT_OPTIONS.monitor,
+        qty: 0, unit: 'nos', rate: VARIANT_PRICES['22" LED Monitor + Bracket'], included: false, removable: false
+      });
+
+      bomItems = list;
+      bomPopulated = true;
+      lastPage1Signature = getPage1Signature();
+      syncServiceQuantities();
+      renderBOMTable();
+    }
+
+    function updateBOMBanners() {
+      const sys = getSystemType();
+      const totalCams = getTotalCamerasFromP1();
+      const rec = bomItems.find(i => i.id === 'bom_recorder');
+      const pwr = bomItems.find(i => i.id === 'bom_power');
+      const hdd = bomItems.find(i => i.id === 'bom_hdd');
+
+      const recText = rec ? rec.variant.split(' (')[0] : `${sizeChannels(totalCams)}CH ${sys === 'IP' ? 'NVR' : 'DVR'}`;
+      const pwrText = pwr ? pwr.variant.split(' (+')[0] : (sys === 'IP' ? 'PoE Switch' : 'SMPS');
+      const hddText = hdd ? hdd.variant.split(' ')[0] + ' HDD' : '1TB HDD';
+
+      document.getElementById('bom-sizing-banner').textContent =
+        `Sized for ${totalCams} ${sys} Camera${totalCams === 1 ? '' : 's'} → ${recText}, ${pwrText}, ${hddText}`;
+
+      const days = hdd && hdd.included && hdd.qty > 0 ? estimateRetentionDays(totalCams, hdd.variant) * hdd.qty : 0;
+      document.getElementById('bom-retention-pill').textContent =
+        days > 0 ? `Est. ~${days} Days Retention` : 'No HDD Selected';
+    }
+
+    function renderBOMTable() {
+      const tbody = document.getElementById('bom-tbody');
+      tbody.innerHTML = '';
+
+      bomItems.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = item.included ? 'hover:bg-slate-800/40 transition' : 'opacity-50 hover:opacity-80 transition bg-slate-900/40';
+
+        const variantCell = item.options && item.options.length > 1
+          ? `<select class="bom-var w-full bg-slate-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+               ${item.options.map(opt => `<option value="${opt}" ${item.variant === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+             </select>`
+          : `<input type="text" value="${item.variant}" ${item.removable ? '' : 'readonly'}
+               class="bom-var-txt w-full bg-slate-850/70 border ${item.removable ? 'border-slate-700 text-white' : 'border-transparent text-slate-300'} rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-emerald-500" />`;
+
+        const nameCell = item.removable
+          ? `<input type="text" value="${item.name}" class="bom-name w-full bg-slate-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500" />`
+          : `<div class="font-semibold text-white">${item.name}</div>`;
+
+        tr.innerHTML = `
+          <td class="py-3 px-4 text-center">
+            <input type="checkbox" ${item.included ? 'checked' : ''} class="bom-incl w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </td>
+          <td class="py-3 px-3">${nameCell}</td>
+          <td class="py-3 px-3">${variantCell}</td>
+          <td class="py-3 px-3 text-center">
+            <div class="inline-flex items-center bg-slate-850 border border-slate-700 rounded-lg overflow-hidden">
+              <button type="button" class="bom-dec px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer">−</button>
+              <input type="number" min="0" value="${item.qty}" class="bom-qty w-14 bg-transparent text-center text-xs font-bold text-white focus:outline-none" />
+              <button type="button" class="bom-inc px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer">+</button>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-center text-xs text-slate-400">${item.unit}</td>
+          <td class="py-3 px-3 text-center">
+            ${item.removable ? `<button type="button" class="bom-del p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer" title="Delete custom item">✕</button>` : ''}
+          </td>
+        `;
+
+        tr.querySelector('.bom-incl').addEventListener('change', e => {
+          item.included = e.target.checked;
+          if (item.included && item.qty === 0) item.qty = 1;
+          renderBOMTable();
+          updateHeaderBadges();
+        });
+        const varSel = tr.querySelector('.bom-var');
+        if (varSel) {
+          varSel.addEventListener('change', e => {
+            item.variant = e.target.value;
+            if (VARIANT_PRICES[item.variant] !== undefined) {
+              item.rate = VARIANT_PRICES[item.variant];
+            }
+            updateBOMBanners();
+            updateHeaderBadges();
+          });
+        }
+        const varTxt = tr.querySelector('.bom-var-txt');
+        if (varTxt && item.removable) {
+          varTxt.addEventListener('input', e => { item.variant = e.target.value; });
+        }
+        const nameInp = tr.querySelector('.bom-name');
+        if (nameInp) {
+          nameInp.addEventListener('input', e => { item.name = e.target.value; });
+        }
+        tr.querySelector('.bom-dec').addEventListener('click', () => {
+          item.qty = Math.max(0, (parseInt(item.qty, 10) || 0) - 1);
+          if (item.qty === 0) item.included = false;
+          renderBOMTable();
+          updateHeaderBadges();
+        });
+        tr.querySelector('.bom-inc').addEventListener('click', () => {
+          item.qty = (parseInt(item.qty, 10) || 0) + 1;
+          item.included = true;
+          renderBOMTable();
+          updateHeaderBadges();
+        });
+        tr.querySelector('.bom-qty').addEventListener('input', e => {
+          item.qty = Math.max(0, parseInt(e.target.value, 10) || 0);
+          item.included = item.qty > 0;
+          updateBOMBanners();
+          updateHeaderBadges();
+        });
+        const delBtn = tr.querySelector('.bom-del');
+        if (delBtn) {
+          delBtn.addEventListener('click', () => {
+            bomItems = bomItems.filter(i => i.id !== item.id);
+            renderBOMTable();
+            updateHeaderBadges();
+          });
+        }
+
+        tbody.appendChild(tr);
+      });
+
+      updateBOMBanners();
+    }
+
+    document.getElementById('btn-add-custom').addEventListener('click', () => {
+      bomItems.push({
+        id: uid(), category: 'custom', name: 'Custom Accessory / Item',
+        variant: 'Standard Spec', options: [], qty: 1, unit: 'nos', rate: 500, included: true, removable: true
+      });
+      renderBOMTable();
+      showToast('Custom item added to BOM');
+    });
+
+    document.getElementById('btn-reset-bom').addEventListener('click', () => {
+      autoPopulateBOM();
+      showToast('BOM reset to auto-calculated sizing');
+    });
+
+    // Page 1 Next button with confirmation if BOM already populated and Page 1 changed
+    document.getElementById('p1-next-btn').addEventListener('click', () => {
+      if (!validatePage1()) return;
+      const newSig = getPage1Signature();
+      if (bomPopulated && newSig !== lastPage1Signature) {
+        const modal = document.getElementById('confirm-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        goToPage(2);
+      }
+    });
+
+    document.getElementById('modal-keep-btn').addEventListener('click', () => {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      goToPage(2);
+    });
+
+    document.getElementById('modal-recalc-btn').addEventListener('click', () => {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      autoPopulateBOM();
+      showToast('BOM recalculated for updated requirements');
+      goToPage(2);
+    });
+
+    /* ---------------- Page 3: Pricing, Labor & GST ---------------- */
+    function syncServiceQuantities() {
+      const includedCams = bomItems
+        .filter(i => i.included && i.category === 'camera')
+        .reduce((s, i) => s + (parseInt(i.qty, 10) || 0), 0);
+      const cableItem = bomItems.find(i => i.id === 'bom_cable' && i.included);
+      const cableLen = cableItem ? (parseInt(cableItem.qty, 10) || 0) : 0;
+
+      serviceItems.forEach(s => {
+        if (s.autoKey === 'cameras') s.qty = Math.max(0, includedCams);
+        if (s.autoKey === 'cable') s.qty = Math.max(0, cableLen);
+        if (s.autoKey === 'amc') {
+          s.rate = s.amcType === 'Comprehensive'
+            ? Math.max(4500, includedCams * 1100)
+            : Math.max(2500, includedCams * 600);
+        }
+      });
+    }
+
+    function computeTotals() {
+      const includedHW = bomItems.filter(i => i.included && i.qty > 0);
+      const hwSubtotal = includedHW.reduce((s, i) => s + (i.qty * (parseFloat(i.rate) || 0)), 0);
+
+      const includedSvc = serviceItems.filter(s => s.included && s.qty > 0);
+      const svcSubtotal = includedSvc.reduce((s, i) => s + (i.qty * (parseFloat(i.rate) || 0)), 0);
+
+      const rawSubtotal = hwSubtotal + svcSubtotal;
+      const discVal = Math.max(0, parseFloat(document.getElementById('discount-value').value) || 0);
+      const discount = discountMode === 'pct'
+        ? Math.min(rawSubtotal, rawSubtotal * (Math.min(100, discVal) / 100))
+        : Math.min(rawSubtotal, discVal);
+
+      const taxable = Math.max(0, rawSubtotal - discount);
+      const gstOn = document.getElementById('gst-enabled').checked;
+      const cgst = gstOn ? taxable * 0.09 : 0;
+      const sgst = gstOn ? taxable * 0.09 : 0;
+      const grand = taxable + cgst + sgst;
+
+      return { hwSubtotal, svcSubtotal, discount, taxable, gstOn, cgst, sgst, grand, includedHW, includedSvc };
+    }
+
+    function renderPage3() {
+      const hwBody = document.getElementById('p3-hardware-tbody');
+      hwBody.innerHTML = '';
+      const includedHW = bomItems.filter(i => i.included && i.qty > 0);
+      document.getElementById('p3-hw-count').textContent = `${includedHW.length} items`;
+
+      includedHW.forEach(item => {
+        const lineTotal = item.qty * (parseFloat(item.rate) || 0);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/30 transition';
+        tr.innerHTML = `
+          <td class="py-2.5 px-4">
+            <div class="font-semibold text-white">${item.name}</div>
+            <div class="text-[11px] text-slate-400">${item.variant}</div>
+          </td>
+          <td class="py-2.5 px-3 text-center text-slate-200 font-semibold">${item.qty} <span class="text-[10px] text-slate-400">${item.unit}</span></td>
+          <td class="py-2.5 px-3 text-right">
+            <input type="number" min="0" value="${item.rate}"
+              class="p3-hw-rate w-24 bg-slate-850 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-xs font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
+          </td>
+          <td class="p3-hw-total py-2.5 px-4 text-right font-semibold text-white whitespace-nowrap">${formatINR(lineTotal)}</td>
+        `;
+        tr.querySelector('.p3-hw-rate').addEventListener('input', e => {
+          item.rate = Math.max(0, parseFloat(e.target.value) || 0);
+          tr.querySelector('.p3-hw-total').textContent = formatINR(item.qty * item.rate);
+          updateP3Summary();
+        });
+        hwBody.appendChild(tr);
+      });
+
+      const svcBody = document.getElementById('p3-services-tbody');
+      svcBody.innerHTML = '';
+      serviceItems.forEach(svc => {
+        const lineTotal = svc.included ? svc.qty * (parseFloat(svc.rate) || 0) : 0;
+        const tr = document.createElement('tr');
+        tr.className = svc.included ? 'hover:bg-slate-800/30 transition' : 'opacity-55 bg-slate-900/40';
+
+        const descHtml = svc.id === 'svc_amc'
+          ? `<div class="font-semibold text-white">Optional 1-Year AMC</div>
+             <select class="p3-amc-type mt-1 bg-slate-850 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-emerald-500">
+               <option value="Non-Comprehensive" ${svc.amcType === 'Non-Comprehensive' ? 'selected' : ''}>Non-Comprehensive (Service Visits)</option>
+               <option value="Comprehensive" ${svc.amcType === 'Comprehensive' ? 'selected' : ''}>Comprehensive (Parts + Labor)</option>
+             </select>`
+          : `<div class="font-semibold text-white">${svc.name}</div>`;
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-4 text-center">
+            <input type="checkbox" ${svc.included ? 'checked' : ''} class="p3-svc-incl w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </td>
+          <td class="py-2.5 px-3">${descHtml}</td>
+          <td class="py-2.5 px-3 text-center">
+            <input type="number" min="0" value="${svc.qty}"
+              class="p3-svc-qty w-16 bg-slate-850 border border-slate-700 rounded-lg px-1.5 py-1 text-center text-xs font-semibold text-white focus:outline-none focus:border-emerald-500" />
+          </td>
+          <td class="py-2.5 px-3 text-right">
+            <input type="number" min="0" value="${svc.rate}"
+              class="p3-svc-rate w-24 bg-slate-850 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-xs font-bold text-sky-300 focus:outline-none focus:border-emerald-500" />
+          </td>
+          <td class="p3-svc-total py-2.5 px-4 text-right font-semibold text-white whitespace-nowrap">${formatINR(lineTotal)}</td>
+        `;
+
+        tr.querySelector('.p3-svc-incl').addEventListener('change', e => {
+          svc.included = e.target.checked;
+          renderPage3();
+        });
+        tr.querySelector('.p3-svc-qty').addEventListener('input', e => {
+          svc.qty = Math.max(0, parseInt(e.target.value, 10) || 0);
+          tr.querySelector('.p3-svc-total').textContent = formatINR(svc.included ? svc.qty * svc.rate : 0);
+          updateP3Summary();
+        });
+        tr.querySelector('.p3-svc-rate').addEventListener('input', e => {
+          svc.rate = Math.max(0, parseFloat(e.target.value) || 0);
+          tr.querySelector('.p3-svc-total').textContent = formatINR(svc.included ? svc.qty * svc.rate : 0);
+          updateP3Summary();
+        });
+        const amcSel = tr.querySelector('.p3-amc-type');
+        if (amcSel) {
+          amcSel.addEventListener('change', e => {
+            svc.amcType = e.target.value;
+            svc.name = `Optional 1-Year AMC (${svc.amcType})`;
+            syncServiceQuantities();
+            renderPage3();
+          });
+        }
+        svcBody.appendChild(tr);
+      });
+
+      updateP3Summary();
+    }
+
+    function updateP3Summary() {
+      const t = computeTotals();
+      document.getElementById('sum-hw').textContent = formatINR(t.hwSubtotal);
+      document.getElementById('sum-svc').textContent = formatINR(t.svcSubtotal);
+      document.getElementById('sum-disc-row').classList.toggle('hidden', t.discount <= 0);
+      document.getElementById('sum-disc').textContent = '-' + formatINR(t.discount);
+      document.getElementById('sum-taxable').textContent = formatINR(t.taxable);
+      document.getElementById('sum-gst-wrap').classList.toggle('hidden', !t.gstOn);
+      document.getElementById('sum-cgst').textContent = formatINR(t.cgst);
+      document.getElementById('sum-sgst').textContent = formatINR(t.sgst);
+      document.getElementById('sum-grand').textContent = formatINR(t.grand);
+      document.getElementById('sum-gst-note').textContent = t.gstOn ? 'Incl. 18% GST (CGST+SGST)' : 'GST Excluded';
+      document.getElementById('header-total-badge').textContent = formatINR(t.grand);
+    }
+
+    document.getElementById('disc-mode-flat').addEventListener('click', () => {
+      discountMode = 'flat';
+      document.getElementById('disc-mode-flat').className = 'px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer bg-emerald-600 text-white';
+      document.getElementById('disc-mode-pct').className = 'px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-400 hover:text-white';
+      updateP3Summary();
+    });
+    document.getElementById('disc-mode-pct').addEventListener('click', () => {
+      discountMode = 'pct';
+      document.getElementById('disc-mode-pct').className = 'px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer bg-emerald-600 text-white';
+      document.getElementById('disc-mode-flat').className = 'px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-400 hover:text-white';
+      updateP3Summary();
+    });
+    document.getElementById('discount-value').addEventListener('input', updateP3Summary);
+    document.getElementById('gst-enabled').addEventListener('change', updateP3Summary);
+
+    /* ---------------- Page 4: Summarized Quote & PDF Export ---------------- */
+    function renderPage4() {
+      const t = computeTotals();
+      const sys = getSystemType();
+      const totalCams = t.includedHW.filter(i => i.category === 'camera').reduce((s, i) => s + i.qty, 0);
+      const rec = bomItems.find(i => i.id === 'bom_recorder' && i.included);
+      const hdd = bomItems.find(i => i.id === 'bom_hdd' && i.included && i.qty > 0);
+      const estDays = hdd ? estimateRetentionDays(totalCams, hdd.variant) * hdd.qty : 0;
+
+      const clientName = document.getElementById('client-name').value.trim() || 'Valued Client';
+      const qDate = formatDateNice(document.getElementById('quote-date').value);
+
+      document.getElementById('doc-quote-no').textContent = document.getElementById('quote-number').value.trim() || 'SC-2026-0001';
+      document.getElementById('doc-date').textContent = qDate;
+      document.getElementById('doc-valid').textContent = formatDateNice(document.getElementById('valid-until').value);
+      document.getElementById('doc-client-name').textContent = `${clientName} (${document.getElementById('site-type').value})`;
+      document.getElementById('doc-client-address').textContent = document.getElementById('site-address').value.trim() || '—';
+      document.getElementById('doc-client-phone').textContent = `Phone: ${document.getElementById('client-phone').value.trim() || '—'}`;
+      document.getElementById('doc-client-email').textContent = `Email: ${document.getElementById('client-email').value.trim() || '—'}`;
+      document.getElementById('doc-sig-client').textContent = clientName;
+      document.getElementById('doc-sig-date').textContent = qDate;
+
+      // System overview pills
+      const pills = [
+        { text: `${sys} System`, cls: 'bg-emerald-100 text-emerald-800 border border-emerald-200' },
+        { text: `${totalCams} Cameras`, cls: 'bg-slate-200 text-slate-800' },
+        { text: rec ? rec.variant.split(' (')[0] : 'Recorder', cls: 'bg-sky-100 text-sky-800 border border-sky-200' },
+        { text: hdd ? `${hdd.variant.split(' ')[0]} (~${estDays} Days)` : 'No HDD', cls: 'bg-amber-100 text-amber-800 border border-amber-200' }
+      ];
+      document.getElementById('doc-overview-pills').innerHTML = pills
+        .map(p => `<span class="px-2.5 py-1 rounded-full ${p.cls}">${p.text}</span>`).join('');
+
+      // Itemized table
+      const tbody = document.getElementById('doc-items-tbody');
+      tbody.innerHTML = '';
+      let sl = 1;
+
+      t.includedHW.forEach(item => {
+        const amt = item.qty * (parseFloat(item.rate) || 0);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-center text-slate-500">${sl++}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-slate-900">${item.name}</div>
+            <div class="text-[11px] text-slate-500">${item.variant}</div>
+          </td>
+          <td class="py-2.5 px-3 text-center text-slate-700 font-medium">${item.qty} ${item.unit}</td>
+          <td class="py-2.5 px-3 text-right text-slate-700">${formatINR(item.rate)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-slate-900">${formatINR(amt)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      t.includedSvc.forEach(svc => {
+        const amt = svc.qty * (parseFloat(svc.rate) || 0);
+        const tr = document.createElement('tr');
+        tr.className = 'bg-slate-50/70';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-center text-slate-500">${sl++}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-slate-900">${svc.name}</div>
+            <div class="text-[11px] text-slate-500">Service / Installation</div>
+          </td>
+          <td class="py-2.5 px-3 text-center text-slate-700 font-medium">${svc.qty} ${svc.unit}</td>
+          <td class="py-2.5 px-3 text-right text-slate-700">${formatINR(svc.rate)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-slate-900">${formatINR(amt)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Totals box
+      document.getElementById('doc-sum-hw').textContent = formatINR(t.hwSubtotal);
+      document.getElementById('doc-sum-svc').textContent = formatINR(t.svcSubtotal);
+      document.getElementById('doc-disc-row').classList.toggle('hidden', t.discount <= 0);
+      document.getElementById('doc-sum-disc').textContent = '-' + formatINR(t.discount);
+      document.getElementById('doc-sum-taxable').textContent = formatINR(t.taxable);
+      document.getElementById('doc-gst-rows').classList.toggle('hidden', !t.gstOn);
+      document.getElementById('doc-sum-cgst').textContent = formatINR(t.cgst);
+      document.getElementById('doc-sum-sgst').textContent = formatINR(t.sgst);
+      document.getElementById('doc-sum-grand').textContent = formatINR(t.grand);
+    }
+
+    // Copy WhatsApp / Email plain-text summary using execCommand('copy')
+    document.getElementById('btn-copy-summary').addEventListener('click', () => {
+      const t = computeTotals();
+      const client = document.getElementById('client-name').value.trim() || 'Valued Client';
+      const qNo = document.getElementById('quote-number').value.trim();
+      const valid = formatDateNice(document.getElementById('valid-until').value);
+
+      let txt = `*SMARTCAM SECURITY SOLUTIONS — CCTV QUOTATION*\n`;
+      txt += `Quote No: ${qNo} | Valid Until: ${valid}\n`;
+      txt += `Prepared For: ${client} (${document.getElementById('site-type').value})\n`;
+      txt += `System: ${getSystemType()}\n`;
+      txt += `------------------------------------\n`;
+      let idx = 1;
+      t.includedHW.forEach(i => {
+        txt += `${idx++}. ${i.name} (${i.variant}) — ${i.qty} ${i.unit} x ${formatINR(i.rate)} = ${formatINR(i.qty * i.rate)}\n`;
+      });
+      t.includedSvc.forEach(s => {
+        txt += `${idx++}. ${s.name} — ${s.qty} ${s.unit} x ${formatINR(s.rate)} = ${formatINR(s.qty * s.rate)}\n`;
+      });
+      txt += `------------------------------------\n`;
+      txt += `Hardware Subtotal: ${formatINR(t.hwSubtotal)}\n`;
+      txt += `Services Subtotal: ${formatINR(t.svcSubtotal)}\n`;
+      if (t.discount > 0) txt += `Discount: -${formatINR(t.discount)}\n`;
+      txt += `Taxable Value: ${formatINR(t.taxable)}\n`;
+      if (t.gstOn) {
+        txt += `CGST (9%): ${formatINR(t.cgst)}\n`;
+        txt += `SGST (9%): ${formatINR(t.sgst)}\n`;
+      } else {
+        txt += `GST: Excluded\n`;
+      }
+      txt += `*GRAND TOTAL: ${formatINR(t.grand)}*\n\n`;
+      txt += `Payment Terms: 60% advance, 40% upon handover.\n`;
+      txt += `Warranty: 2 yrs cameras/NVR, 1 yr HDD/UPS/SMPS, 6 mos workmanship.`;
+
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Quote summary copied for WhatsApp / Email!');
+      } catch (e) {
+        showToast('Copy failed. Please try again.', true);
+      }
+      document.body.removeChild(ta);
+    });
+
+    document.getElementById('btn-print-pdf').addEventListener('click', () => {
+      window.print();
+    });
+
+    /* ---------------- Boot App ---------------- */
+    document.addEventListener('DOMContentLoaded', () => {
+      initDatesAndQuoteNo();
+      renderCameraRows();
+      syncSystemTypeCards();
+      renderStepper();
+      updateHeaderBadges();
+    });
+  </script>
+</body>
+</html>
